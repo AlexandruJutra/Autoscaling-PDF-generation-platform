@@ -450,7 +450,7 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 This makes Minikube's Docker daemon see your local images, so no registry is needed:
 
 ```powershell
-& minikube -p minikube docker-env --shell powershell | Invoke-Expression
+eval $(minikube -p minikube docker-env)
 docker build -t api:0.1 services/api
 docker build -t pdf-worker:0.1 services/pdf-worker
 docker build -t email-worker:0.1 services/email-worker

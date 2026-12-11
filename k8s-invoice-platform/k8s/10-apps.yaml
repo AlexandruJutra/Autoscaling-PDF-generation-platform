@@ -1,0 +1,81 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: app-config, namespace: invoicing}
+data:
+  MINIO_ENDPOINT: http://minio:9000
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: invoicing}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api}}
+    spec:
+      containers:
+      - name: api
+        image: api:0.1
+        imagePullPolicy: IfNotPresent
+        ports: [{containerPort: 8000}]
+        env:
+        - name: RABBIT_URL
+          valueFrom: {secretKeyRef: {name: app-secrets, key: RABBIT_URL}}
+        readinessProbe: {httpGet: {path: /healthz, port: 8000}}
+        resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: api, namespace: invoicing}
+spec:
+  selector: {app: api}
+  ports: [{port: 8000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pdf-worker, namespace: invoicing}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: pdf-worker}}
+  template:
+    metadata: {labels: {app: pdf-worker}}
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+      - name: pdf-worker
+        image: pdf-worker:0.1
+        imagePullPolicy: IfNotPresent
+        envFrom: [{configMapRef: {name: app-config}}]
+        env:
+        - name: RABBIT_URL
+          valueFrom: {secretKeyRef: {name: app-secrets, key: RABBIT_URL}}
+        - name: MINIO_USER
+          valueFrom: {secretKeyRef: {name: app-secrets, key: MINIO_USER}}
+        - name: MINIO_PASS
+          valueFrom: {secretKeyRef: {name: app-secrets, key: MINIO_PASS}}
+        resources: {requests: {cpu: 200m, memory: 256Mi}, limits: {cpu: 500m, memory: 512Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: email-worker, namespace: invoicing}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: email-worker}}
+  template:
+    metadata: {labels: {app: email-worker}}
+    spec:
+      containers:
+      - name: email-worker
+        image: email-worker:0.1
+        imagePullPolicy: IfNotPresent
+        envFrom: [{configMapRef: {name: app-config}}]
+        env:
+        - name: RABBIT_URL
+          valueFrom: {secretKeyRef: {name: app-secrets, key: RABBIT_URL}}
+        - name: MINIO_USER
+          valueFrom: {secretKeyRef: {name: app-secrets, key: MINIO_USER}}
+        - name: MINIO_PASS
+          valueFrom: {secretKeyRef: {name: app-secrets, key: MINIO_PASS}}
+        resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}
