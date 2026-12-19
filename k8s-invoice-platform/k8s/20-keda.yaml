@@ -1,0 +1,34 @@
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata: {name: rabbit-auth, namespace: invoicing}
+spec:
+  secretTargetRef:
+  - {parameter: host, name: app-secrets, key: RABBIT_URL}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: {name: pdf-worker, namespace: invoicing}
+spec:
+  scaleTargetRef: {name: pdf-worker}
+  minReplicaCount: 0
+  maxReplicaCount: 6
+  pollingInterval: 5
+  cooldownPeriod: 60
+  triggers:
+  - type: rabbitmq
+    authenticationRef: {name: rabbit-auth}
+    metadata: {protocol: amqp, queueName: invoices, mode: QueueLength, value: "10"}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: {name: email-worker, namespace: invoicing}
+spec:
+  scaleTargetRef: {name: email-worker}
+  minReplicaCount: 0
+  maxReplicaCount: 4
+  pollingInterval: 5
+  cooldownPeriod: 60
+  triggers:
+  - type: rabbitmq
+    authenticationRef: {name: rabbit-auth}
+    metadata: {protocol: amqp, queueName: emails, mode: QueueLength, value: "50"}

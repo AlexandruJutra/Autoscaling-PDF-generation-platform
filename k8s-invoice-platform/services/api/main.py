@@ -44,5 +44,10 @@ def health():
 
 @app.post("/invoices/bulk")
 def bulk(count: int = Query(100, ge=1, le=20000), tenant: str = "acme"):
-    publish([fake_invoice(random.randint(1, 10**9), tenant) for _ in range(count)])
+    jobs = []
+    for _ in range(count):
+        invoice = fake_invoice(random.randint(1, 10**9), tenant)
+        jobs.append(invoice)
+
+    publish(jobs)
     return {"queued": count}
