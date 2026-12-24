@@ -11,7 +11,7 @@ metadata: {name: pdf-worker, namespace: invoicing}
 spec:
   scaleTargetRef: {name: pdf-worker}
   minReplicaCount: 0
-  maxReplicaCount: 6
+  maxReplicaCount: 20
   pollingInterval: 5
   cooldownPeriod: 60
   triggers:
