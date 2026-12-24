@@ -19,6 +19,8 @@ kubectl port-forward -n invoicing svc/mailpit 8025:8025 &
 pids="$pids $!"
 kubectl port-forward -n invoicing svc/minio 9001:9001 &
 pids="$pids $!"
+kubectl port-forward -n monitoring svc/monitoring-grafana 3000:80 &
+pids="$pids $!"
 kubectl port-forward -n monitoring svc/monitoring-kube-prometheus-prometheus 9090:9090 &
 pids="$pids $!"
 kubectl port-forward -n invoicing svc/rabbitmq 15692:15692 &

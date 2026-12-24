@@ -5,6 +5,7 @@ sh port-forwards.sh
     kubectl port-forward -n invoicing svc/rabbitmq 15672:15672 &
     kubectl port-forward -n invoicing svc/mailpit 8025:8025 &
     kubectl port-forward -n invoicing svc/minio 9001:9001 &
+    kubectl port-forward -n monitoring svc/monitoring-grafana 3000:80 &
     kubectl port-forward -n monitoring svc/monitoring-kube-prometheus-prometheus 9090:9090
     kubectl port-forward -n invoicing svc/rabbitmq 15692:15692 &
 
@@ -29,5 +30,5 @@ kubectl rollout restart deployment/pdf-worker -n invoicing
 kubectl rollout restart deployment/email-worker -n invoicing
 
 
-To enable RabbitMQ monitoring via Prometheus: kubectl exec -n invoicing rabbitmq-75c69bbc58-cdd5w -- rabbitmq-plugins enable rabbitmq
-_prometheus
+To enable RabbitMQ monitoring via Prometheus:
+kubectl exec -n invoicing deploy/rabbitmq -- rabbitmq-plugins enable rabbitmq_prometheus

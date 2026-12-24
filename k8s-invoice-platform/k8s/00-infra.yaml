@@ -19,7 +19,10 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: rabbitmq, namespace: invoicing}
+metadata:
+  name: rabbitmq
+  namespace: invoicing
+  labels: {app: rabbitmq}
 spec:
   selector: {app: rabbitmq}
   ports: [{name: amqp, port: 5672}, {name: ui, port: 15672}, {name: metrics, port: 15692}]
