@@ -22,7 +22,26 @@ kind: Service
 metadata: {name: rabbitmq, namespace: invoicing}
 spec:
   selector: {app: rabbitmq}
-  ports: [{name: amqp, port: 5672}, {name: ui, port: 15672}]
+  ports: [{name: amqp, port: 5672}, {name: ui, port: 15672}, {name: metrics, port: 15692}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: rabbitmq
+  namespace: monitoring
+  labels:
+    release: monitoring # adjust if your Prometheus serviceMonitorSelector uses another label
+spec:
+  namespaceSelector:
+    matchNames:
+      - invoicing
+  selector:
+    matchLabels:
+      app: rabbitmq # must match metadata.labels on service/rabbitmq
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
 ---
 apiVersion: apps/v1
 kind: Deployment
