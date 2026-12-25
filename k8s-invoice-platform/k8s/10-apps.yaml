@@ -99,4 +99,4 @@ spec:
   podMetricsEndpoints:
   - port: metrics
     path: /metrics
-    interval: 15s
+    interval: 5s
