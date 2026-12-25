@@ -1,0 +1,34 @@
+# Requires a CNI that enforces NetworkPolicy (e.g. `minikube start --cni=calico`).
+# kubectl port-forward is not affected by these policies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: rabbitmq-ingress, namespace: invoicing}
+spec:
+  podSelector: {matchLabels: {app: rabbitmq}}
+  policyTypes: [Ingress]
+  ingress:
+  # The API publishes jobs; the workers consume and publish.
+  - from:
+    - podSelector:
+        matchExpressions:
+        - {key: app, operator: In, values: [api, pdf-worker, email-worker]}
+    ports: [{port: 5672, protocol: TCP}]
+  # KEDA polls queue length over AMQP to scale the workers.
+  - from:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: keda}}
+    ports: [{port: 5672, protocol: TCP}]
+  # Prometheus scrapes the rabbitmq_prometheus plugin.
+  - from:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+    ports: [{port: 15692, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: mailpit-ingress, namespace: invoicing}
+spec:
+  podSelector: {matchLabels: {app: mailpit}}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector: {matchLabels: {app: email-worker}}
+    ports: [{port: 1025, protocol: TCP}]

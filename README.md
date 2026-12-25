@@ -666,7 +666,7 @@ Build one Grafana dashboard with:
 1. **Graceful shutdown:** on SIGTERM, finish the current job before exiting. `terminationGracePeriodSeconds` is already set.
 2. **Idempotency:** if a job is redelivered, the PDF key is deterministic, so it overwrites safely. Consider skipping the email if it was already sent.
 3. **Quotas:** add a `ResourceQuota` on the `invoicing` namespace and a `PodDisruptionBudget`.
-4. **NetworkPolicies:** only workers can reach RabbitMQ, and only the email worker can reach Mailpit.
+4. **NetworkPolicies:** `k8s/30-network-policies.yaml` allows AMQP (5672) to RabbitMQ only from the API, the workers, and KEDA, plus metrics (15692) from the `monitoring` namespace. Only the email worker can reach Mailpit SMTP (1025). Minikube's default CNI ignores NetworkPolicies, so recreate the cluster with Calico first: `minikube delete; minikube start --cpus=4 --memory=8192 --driver=docker --cni=calico`. Then `kubectl apply -f k8s/30-network-policies.yaml`. Port-forwards to the UIs keep working.
 5. **Security context:** `runAsNonRoot: true`, `readOnlyRootFilesystem: true`, and `allowPrivilegeEscalation: false`. WeasyPrint may need a writable `/tmp` through an `emptyDir`.
 6. **Dead-letter handling:** document how to inspect and replay `*.dlq`.
 
