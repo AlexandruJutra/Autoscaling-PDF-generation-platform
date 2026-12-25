@@ -658,7 +658,7 @@ Build one Grafana dashboard with:
 
 - Pod replica counts per deployment (`kube_deployment_status_replicas`)
 - Queue depth (enable the RabbitMQ Prometheus plugin and add a ServiceMonitor)
-- Job latency (add a `prometheus_client` histogram in the workers)
+- Job latency: both workers expose an `invoice_job_duration_seconds` histogram (labels `queue`, `status`) on port 9100, scraped by the `workers` PodMonitor. Example p95: `histogram_quantile(0.95, sum by (le, queue) (rate(invoice_job_duration_seconds_bucket[5m])))`
 - Jobs processed per tenant (a counter labelled `tenant`)
 
 ## Step 13: Hardening

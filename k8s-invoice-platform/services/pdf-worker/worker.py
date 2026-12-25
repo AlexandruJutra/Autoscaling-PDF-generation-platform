@@ -1,11 +1,20 @@
-import json, os
+import json, os, time
 import boto3, pika
 from jinja2 import Environment, FileSystemLoader
+from prometheus_client import Histogram, start_http_server
 from weasyprint import HTML
 
 RABBIT_URL = os.environ["RABBIT_URL"]
+METRICS_PORT = int(os.environ.get("METRICS_PORT", "9100"))
 BUCKET = "invoices"
 BRANDS = {"acme": "#1a73e8", "globex": "#d93025", "initech": "#188038"}
+
+JOB_LATENCY = Histogram(
+    "invoice_job_duration_seconds",
+    "Time spent processing a single queue job",
+    ["queue", "status"],
+    buckets=(0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60),
+)
 
 s3 = boto3.client(
     "s3",
@@ -30,6 +39,8 @@ def declare_queues(ch):
 
 
 def handle(ch, method, props, body):
+    start = time.perf_counter()
+    status = "success"
     try:
         job = json.loads(body)
         total = sum(i["qty"] * i["price"] for i in job["items"])
@@ -44,11 +55,15 @@ def handle(ch, method, props, body):
         }), pika.BasicProperties(delivery_mode=2))
         ch.basic_ack(method.delivery_tag)
     except Exception as e:
+        status = "failure"
         print("job failed:", e, flush=True)
         ch.basic_nack(method.delivery_tag, requeue=False)  # goes to invoices.dlq
+    finally:
+        JOB_LATENCY.labels("invoices", status).observe(time.perf_counter() - start)
 
 
 def main():
+    start_http_server(METRICS_PORT)
     try:
         s3.create_bucket(Bucket=BUCKET)
     except s3.exceptions.BucketAlreadyOwnedByYou:
