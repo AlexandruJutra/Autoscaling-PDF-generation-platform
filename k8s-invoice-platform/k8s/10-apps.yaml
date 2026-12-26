@@ -17,11 +17,14 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
-        seccompProfile: {type: RuntimeDefault} 
+        runAsUser: 10001
       containers:
       - name: api
         image: api:0.1
         imagePullPolicy: IfNotPresent
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
         ports: [{containerPort: 8000}]
         env:
         - name: RABBIT_URL
@@ -47,12 +50,15 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
-        seccompProfile: {type: RuntimeDefault}
+        runAsUser: 10001
       terminationGracePeriodSeconds: 30
       containers:
       - name: pdf-worker
         image: pdf-worker:0.1
         imagePullPolicy: IfNotPresent
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
         ports: [{name: metrics, containerPort: 9100}]
         envFrom: [{configMapRef: {name: app-config}}]
         env:
@@ -75,11 +81,14 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
-        seccompProfile: {type: RuntimeDefault}
+        runAsUser: 10001
       containers:
       - name: email-worker
         image: email-worker:0.1
         imagePullPolicy: IfNotPresent
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
         ports: [{name: metrics, containerPort: 9100}]
         envFrom: [{configMapRef: {name: app-config}}]
         env:
@@ -121,12 +130,15 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
-        seccompProfile: {type: RuntimeDefault}
+        runAsUser: 10001
       terminationGracePeriodSeconds: 30
       containers:
       - name: bad-actor
         image: bad-actor:0.1
         imagePullPolicy: IfNotPresent
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
         envFrom: [{configMapRef: {name: app-config}}]
         env:
         - name: RABBIT_URL
