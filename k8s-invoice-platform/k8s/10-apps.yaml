@@ -15,6 +15,9 @@ spec:
   template:
     metadata: {labels: {app: api}}
     spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault} 
       containers:
       - name: api
         image: api:0.1
@@ -42,6 +45,9 @@ spec:
   template:
     metadata: {labels: {app: pdf-worker}}
     spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
       terminationGracePeriodSeconds: 30
       containers:
       - name: pdf-worker
@@ -67,6 +73,9 @@ spec:
   template:
     metadata: {labels: {app: email-worker}}
     spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
       containers:
       - name: email-worker
         image: email-worker:0.1
@@ -100,3 +109,30 @@ spec:
   - port: metrics
     path: /metrics
     interval: 5s
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: bad-actor, namespace: invoicing}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: bad-actor}}
+  template:
+    metadata: {labels: {app: bad-actor}}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      terminationGracePeriodSeconds: 30
+      containers:
+      - name: bad-actor
+        image: bad-actor:0.1
+        imagePullPolicy: IfNotPresent
+        envFrom: [{configMapRef: {name: app-config}}]
+        env:
+        - name: RABBIT_URL
+          valueFrom: {secretKeyRef: {name: app-secrets, key: RABBIT_URL}}
+        - name: MINIO_USER
+          valueFrom: {secretKeyRef: {name: app-secrets, key: MINIO_USER}}
+        - name: MINIO_PASS
+          valueFrom: {secretKeyRef: {name: app-secrets, key: MINIO_PASS}}
+        resources: {requests: {cpu: 200m, memory: 256Mi}, limits: {cpu: 500m, memory: 512Mi}}
