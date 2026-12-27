@@ -1,0 +1,108 @@
+name: AWS infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "plan = preview only, apply = create/update, destroy = delete everything (run the Cluster workflow's destroy first)"
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+  pull_request:
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/infra-aws.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/infra-aws.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  # Static checks for all layers. Needs no AWS credentials.
+  validate:
+    name: Validate ${{ matrix.layer }}
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        layer: [bootstrap, aws, cluster]
+    defaults:
+      run:
+        working-directory: infra/terraform/${{ matrix.layer }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - run: terraform fmt -check -diff
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+
+  terraform:
+    name: Terraform ${{ inputs.action }}
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # OIDC login to AWS
+    # Never run two applies/destroys against the same state at once.
+    concurrency:
+      group: terraform-aws
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: infra/terraform/aws
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      TF_VAR_region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      TF_VAR_cluster_name: ${{ vars.CLUSTER_NAME || 'invoice-platform' }}
+      TF_VAR_ci_role_arn: ${{ vars.AWS_ROLE_ARN }}
+      TF_VAR_admin_principal_arns: ${{ vars.EKS_ADMIN_ARNS || '[]' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v4
+
+        with:
+
+          terraform_wrapper: false
+
+      - name: Init
+        run: terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="region=${{ env.AWS_REGION }}"
+
+      - name: Plan
+        if: inputs.action != 'destroy'
+        run: terraform plan -out=tfplan
+
+      - name: Apply
+        if: inputs.action == 'apply'
+        run: terraform apply tfplan
+
+      - name: Destroy
+        if: inputs.action == 'destroy'
+        run: terraform destroy -auto-approve
+
+      - name: Summary
+        if: inputs.action == 'apply'
+        run: |
+          {
+            echo "### EKS cluster ready"
+            echo "Configure kubectl locally:"
+            echo '```'
+            terraform output -raw configure_kubectl
+            echo
+            echo '```'
+            echo "Next: run the **Cluster** workflow with action \`deploy\`."
+          } >> "$GITHUB_STEP_SUMMARY"

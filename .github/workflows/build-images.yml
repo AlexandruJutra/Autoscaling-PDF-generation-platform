@@ -1,0 +1,62 @@
+name: Build images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "k8s-invoice-platform/services/**"
+      - ".github/workflows/build-images.yml"
+  pull_request:
+    paths:
+      - "k8s-invoice-platform/services/**"
+      - ".github/workflows/build-images.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [api, pdf-worker, email-worker, bad-actor]
+    steps:
+      - uses: actions/checkout@v7
+
+      # GHCR image names must be lowercase; must match k8s-invoice-platform/overlays/aws/kustomization.yaml.
+      - name: Set image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/invoice-${{ matrix.service }}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags and labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      # Pull requests only check that the image builds; nothing is pushed.
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: k8s-invoice-platform/services/${{ matrix.service }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}

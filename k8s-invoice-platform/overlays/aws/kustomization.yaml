@@ -1,0 +1,36 @@
+# AWS overlay: reuses the Minikube manifests unchanged and swaps the local images for GHCR ones.
+# The base files live outside this folder, so render with:
+#   kubectl kustomize --load-restrictor LoadRestrictionsNone k8s-invoice-platform/overlays/aws
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../k8s/00-infra.yaml
+  - ../../k8s/10-apps.yaml
+  - ../../k8s/20-keda.yaml
+  - ../../k8s/30-network-policies.yaml
+
+# Must match the image names pushed by .github/workflows/build-images.yml.
+images:
+  - name: api
+    newName: ghcr.io/alexandrujutra/invoice-api
+    newTag: latest
+  - name: pdf-worker
+    newName: ghcr.io/alexandrujutra/invoice-pdf-worker
+    newTag: latest
+  - name: email-worker
+    newName: ghcr.io/alexandrujutra/invoice-email-worker
+    newTag: latest
+  - name: bad-actor
+    newName: ghcr.io/alexandrujutra/invoice-bad-actor
+    newTag: latest
+
+# Always pull, so a rollout restart picks up the newest :latest image.
+patches:
+  - target:
+      kind: Deployment
+      name: api|pdf-worker|email-worker|bad-actor
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Always

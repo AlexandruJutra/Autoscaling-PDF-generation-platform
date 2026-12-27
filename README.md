@@ -64,3 +64,7 @@ curl -X POST "http://localhost:8000/invoices/bulk?count=500&tenant=acme"
 ```
 
 Manifests are in [k8s-invoice-platform/k8s](k8s-invoice-platform/k8s), and service code is in [k8s-invoice-platform/services](k8s-invoice-platform/services).
+
+## Running on AWS
+
+The platform also runs on EKS with Spot nodes, provisioned with Terraform and deployed by GitHub Actions. See [infra/README.md](infra/README.md).
