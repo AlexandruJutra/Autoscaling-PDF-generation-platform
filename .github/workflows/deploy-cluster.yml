@@ -1,0 +1,131 @@
+name: Cluster
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "deploy = install KEDA/monitoring, apply manifests, pull latest images and restart; destroy = remove everything from the cluster"
+        type: choice
+        options: [deploy, destroy]
+        default: deploy
+
+permissions:
+  contents: read
+  id-token: write # OIDC login to AWS
+
+concurrency:
+  group: cluster
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  CLUSTER_NAME: ${{ vars.CLUSTER_NAME || 'invoice-platform' }}
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VAR_region: ${{ vars.AWS_REGION || 'us-east-1' }}
+  TF_VAR_cluster_name: ${{ vars.CLUSTER_NAME || 'invoice-platform' }}
+  TF_DIR: infra/terraform/cluster
+  OVERLAY: k8s-invoice-platform/overlays/aws
+  APP_DEPLOYMENTS: deploy/api deploy/pdf-worker deploy/email-worker deploy/bad-actor
+
+jobs:
+  deploy:
+    if: inputs.action == 'deploy'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v4
+
+        with:
+
+          terraform_wrapper: false
+      - uses: azure/setup-kubectl@v5
+
+      - name: Install KEDA, monitoring, namespace and secrets (Terraform)
+        working-directory: ${{ env.TF_DIR }}
+        run: |
+          terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="region=$AWS_REGION"
+          terraform apply -auto-approve
+
+      - name: Configure kubectl
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER_NAME"
+
+      - name: Apply manifests
+        run: kubectl kustomize --load-restrictor LoadRestrictionsNone "$OVERLAY" | kubectl apply -f -
+
+      # RabbitMQ has no readiness probe, so retry until the broker accepts CLI commands.
+      - name: Enable RabbitMQ Prometheus plugin
+        run: |
+          kubectl -n invoicing rollout status deploy/rabbitmq --timeout=5m
+          for i in $(seq 1 30); do
+            kubectl -n invoicing exec deploy/rabbitmq -- rabbitmq-plugins enable rabbitmq_prometheus && exit 0
+            echo "RabbitMQ not ready yet, retrying ($i/30)..."; sleep 10
+          done
+          exit 1
+
+      - name: Pull latest images (rollout restart)
+        run: |
+          kubectl -n invoicing rollout restart $APP_DEPLOYMENTS
+          kubectl -n invoicing rollout status deploy/api --timeout=5m
+
+      - name: Summary
+        run: |
+          {
+            echo "### Deployed to \`$CLUSTER_NAME\`"
+            echo '```'
+            kubectl get pods -A
+            echo '```'
+            echo "Locally: \`aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER_NAME\` then \`sh port-forwards.sh\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  destroy:
+    if: inputs.action == 'destroy'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v4
+
+        with:
+
+          terraform_wrapper: false
+      - uses: azure/setup-kubectl@v5
+
+      - name: Check that the cluster exists
+        id: cluster
+        run: |
+          if aws eks describe-cluster --name "$CLUSTER_NAME" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Cluster $CLUSTER_NAME not found, nothing to remove."
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Delete the app first, while KEDA is still installed: ScaledObjects have finalizers
+      # that KEDA must remove, otherwise the namespace gets stuck in Terminating.
+      - name: Delete manifests
+        if: steps.cluster.outputs.exists == 'true'
+        run: |
+          aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER_NAME"
+          kubectl kustomize --load-restrictor LoadRestrictionsNone "$OVERLAY" | kubectl delete --ignore-not-found --wait=true -f -
+
+      - name: Uninstall KEDA, monitoring, namespace and secrets (Terraform)
+        if: steps.cluster.outputs.exists == 'true'
+        working-directory: ${{ env.TF_DIR }}
+        run: |
+          terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="region=$AWS_REGION"
+          terraform destroy -auto-approve
+
+      - name: Summary
+        run: echo "Cluster contents removed. Now run the **AWS infrastructure** workflow with action \`destroy\`." >> "$GITHUB_STEP_SUMMARY"
