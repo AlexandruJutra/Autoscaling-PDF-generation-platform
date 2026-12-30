@@ -8,15 +8,6 @@ on:
         type: choice
         options: [plan, apply, destroy]
         default: plan
-  pull_request:
-    paths:
-      - "infra/terraform/**"
-      - ".github/workflows/infra-aws.yml"
-  push:
-    branches: [main]
-    paths:
-      - "infra/terraform/**"
-      - ".github/workflows/infra-aws.yml"
 
 permissions:
   contents: read
