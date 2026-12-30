@@ -37,8 +37,13 @@ The same manifests as Minikube, on a small EKS cluster with Spot nodes. Everythi
    | `AWS_ROLE_ARN` | bootstrap output `github_actions_role_arn` |
    | `TF_STATE_BUCKET` | bootstrap output `tf_state_bucket` |
    | `AWS_REGION` | bootstrap output `region` (optional, default `us-east-1`) |
-   | `EKS_ADMIN_ARNS` | Optional JSON list of your own IAM user/role ARNs for local `kubectl`, e.g. `["arn:aws:iam::123456789012:user/me"]` |
    | `CLUSTER_NAME` | Optional, default `invoice-platform` |
+
+   **GitHub repository secret** (Settings → Secrets and variables → Actions → Secrets):
+
+   | Secret | Value |
+   |---|---|
+   | `EKS_ADMIN_ARNS` | Optional JSON list of your own IAM user/role ARNs for local `kubectl`, e.g. `["arn:aws:iam::123456789012:user/me"]` |
 
 3. **Build the images** once: run **Build images** manually (or push to `main`).
 

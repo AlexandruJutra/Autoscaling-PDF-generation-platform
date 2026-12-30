@@ -64,7 +64,7 @@ jobs:
       TF_VAR_region: ${{ vars.AWS_REGION || 'us-east-1' }}
       TF_VAR_cluster_name: ${{ vars.CLUSTER_NAME || 'invoice-platform' }}
       TF_VAR_ci_role_arn: ${{ vars.AWS_ROLE_ARN }}
-      TF_VAR_admin_principal_arns: ${{ vars.EKS_ADMIN_ARNS || '[]' }}
+      TF_VAR_admin_principal_arns: ${{ secrets.EKS_ADMIN_ARNS || '[]' }}
     steps:
       - uses: actions/checkout@v7
 

@@ -9,3 +9,4 @@ tfplan
 crash.log
 *.auto.tfvars
 terraform.tfvars
+*.lock.hcl
